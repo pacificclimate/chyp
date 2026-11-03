@@ -1,4 +1,3 @@
-```sh
 #!/bin/sh
 set -e
 
@@ -179,24 +178,6 @@ psql "$DB_DSN" -v ON_ERROR_STOP=1 <<-EOSQL
   ALTER TABLE lakes_next ADD COLUMN uid INT;
   ALTER TABLE lakes_next ADD COLUMN islake BOOLEAN DEFAULT TRUE;
 
-  -- subid must be globally unique because it defines the deterministic UID.
-  DO \$\$
-  BEGIN
-    IF EXISTS (
-      SELECT subid
-      FROM (
-        SELECT subid FROM rivers_next
-        UNION ALL
-        SELECT subid FROM lakes_next
-      ) AS all_features
-      GROUP BY subid
-      HAVING count(*) > 1
-    ) THEN
-      RAISE EXCEPTION 'Duplicate subid detected across rivers_next and lakes_next';
-    END IF;
-  END
-  \$\$;
-
   -- Deterministic UID assignment across rivers and lakes.
   CREATE TEMP TABLE chyp_uid_map AS
   SELECT
@@ -207,6 +188,12 @@ psql "$DB_DSN" -v ON_ERROR_STOP=1 <<-EOSQL
     UNION ALL
     SELECT subid FROM lakes_next
   ) AS all_features;
+
+  -- subid must be non-null and globally unique to define the deterministic UID.
+  ALTER TABLE chyp_uid_map ALTER COLUMN subid SET NOT NULL;
+
+  -- A collision aborts the import and reports the duplicate key in the error.
+  CREATE UNIQUE INDEX chyp_uid_map_subid_idx ON chyp_uid_map(subid);
 
   UPDATE rivers_next AS r
   SET uid = m.uid
@@ -351,4 +338,3 @@ EOSQL
 
 trap - EXIT
 echo "Data import ${CHYP_IMPORT_ID} complete."
-```
