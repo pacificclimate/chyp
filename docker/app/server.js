@@ -13,7 +13,10 @@ const STARTUP_URLS = (process.env.CHYP_STARTUP_URLS || "")
   .map((value) => value.trim())
   .filter(Boolean)
   .map((value) => new URL(value).toString());
-const RUNTIME_CONFIG_PLACEHOLDER = "window.__CHYP_CONFIG__ = {};";
+// Runtime config is written to a static file (rather than inlined into
+// index.html) so the page works under a CSP without 'unsafe-inline'.
+const RUNTIME_CONFIG_PATH = path.join(DIST_DIR, "config.js");
+const RUNTIME_CONFIG_REQUEST_PATH = "/config.js";
 const COMPRESSIBLE_EXTENSIONS = new Set([
   ".css",
   ".html",
@@ -50,7 +53,12 @@ const getCacheControl = (requestPath) => {
     return "public, max-age=31536000, immutable";
   }
 
-  if (requestPath.endsWith(".html") || requestPath === "/" || requestPath === "") {
+  if (
+    requestPath === RUNTIME_CONFIG_REQUEST_PATH ||
+    requestPath.endsWith(".html") ||
+    requestPath === "/" ||
+    requestPath === ""
+  ) {
     return "no-cache";
   }
 
@@ -175,7 +183,12 @@ const getRuntimeConfigAssignment = () => {
   }
 
   const serializedConfig = JSON.stringify(config).replaceAll("<", "\\u003c");
-  return `window.__CHYP_CONFIG__ = ${serializedConfig};`;
+  return `window.__CHYP_CONFIG__ = ${serializedConfig};\n`;
+};
+
+const writeRuntimeConfig = () => {
+  fs.writeFileSync(RUNTIME_CONFIG_PATH, getRuntimeConfigAssignment());
+  console.log(`Wrote runtime config to ${RUNTIME_CONFIG_PATH}`);
 };
 
 const sendFile = (req, res, filepath, requestPath) => {
@@ -186,19 +199,11 @@ const sendFile = (req, res, filepath, requestPath) => {
       return;
     }
 
-    const responseBody = filepath.endsWith(".html")
-      ? data
-          .toString()
-          .replace(RUNTIME_CONFIG_PLACEHOLDER, getRuntimeConfigAssignment())
-      : data;
-
     const headers = {
       "Content-Type": getContentType(filepath),
       "Cache-Control": getCacheControl(requestPath),
     };
-    const body = Buffer.isBuffer(responseBody)
-      ? responseBody
-      : Buffer.from(responseBody);
+    const body = data;
     const canCompress =
       body.length >= 1024 &&
       COMPRESSIBLE_EXTENSIONS.has(path.extname(filepath).toLowerCase());
@@ -269,6 +274,8 @@ const server = http.createServer((req, res) => {
 });
 
 const startServer = async () => {
+  writeRuntimeConfig();
+
   if (STARTUP_URLS.length) {
     console.log(
       `Waiting for ${STARTUP_URLS.length} startup dependency URL(s)...`
