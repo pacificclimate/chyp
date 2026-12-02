@@ -105,6 +105,12 @@ BC Geographic Warehouse (BCGW) [Public Map Server](https://delivery.maps.gov.bc.
 - `REACT_APP_EEZ_GEOJSON_URL`: BC-only EEZ-boundary GeoJSON URL. It defaults
   to `eez_boundaries_bc_v12.geojson` on the EEZ tile server. The Canada-wide
   source remains available on that server as `eez_boundaries_canada_v12.geojson`.
+
+At startup the app container writes these values to `dist/config.js`
+(served at `/chyp/config.js` with `Cache-Control: no-cache`), which sets
+`window.__CHYP_CONFIG__` and is loaded by `index.html` before the app bundle.
+`index.html` contains no inline scripts, so it is compatible with a
+`script-src 'self'` Content-Security-Policy.
 ## Docker Images
 
 The following images are published to Docker Hub:
