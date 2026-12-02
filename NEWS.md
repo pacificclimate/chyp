@@ -1,5 +1,11 @@
 # Release Notes
 
+## 2.4.2
+
+_02-Dec-2026_
+
+- Move runtime config out of inline script into /chyp/config.js for strict CSP (#54)
+
 ## 2.4.1
 
 _29-Oct-2026_
